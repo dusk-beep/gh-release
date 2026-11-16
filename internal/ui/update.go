@@ -1,9 +1,10 @@
 package ui
 
 import (
+	"os/exec"
+
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
-	"os/exec"
 )
 
 type startFetchMsg struct{}
@@ -91,6 +92,29 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resizeTable()
 
 	case tea.KeyPressMsg:
+		if m.showAssets {
+			switch msg.String() {
+			case "sc", "q":
+				m.showAssets = false
+				m.assetCursor = 0
+
+			case "up", "k":
+				m.assetCursor = max(0, m.assetCursor-1)
+
+			case "down", "j":
+				if release, ok := m.selectedRelease(); ok {
+					m.assetCursor = min(
+						len(release.Assets)-1,
+						m.assetCursor+1,
+					)
+				}
+
+			case "enter":
+				return m, m.downloadSelectedAssetCmd()
+			}
+
+			return m, nil
+		}
 		if m.showRelease {
 			switch msg.String() {
 			case "esc", "q":
@@ -133,6 +157,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "o":
 			return m, m.openSelectedRepositoryCmd()
+
+		case "d":
+			row := m.table.Cursor()
+
+			if row < 0 || row >= len(m.displayOrder) {
+				return m, nil
+			}
+
+			index := m.displayOrder[row]
+			result := m.results[index]
+
+			if result.Err != nil || len(result.Release.Assets) == 0 {
+				return m, nil
+			}
+
+			m.selectedIndex = index
+			m.assetCursor = 0
+			m.showAssets = true
+
+			return m, nil
 
 		}
 
@@ -181,6 +225,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.releaseTitle = msg.title
 		m.releaseMarkdown = msg.body
 		m.releaseScroll = 0
+
+	case downloadEvent:
+		if msg.done {
+			m.downloading = false
+			m.downloadCh = nil
+
+			if msg.err != nil {
+				m.status = "Download failed: " + msg.err.Error()
+			} else {
+				m.status = "Downloaded: " + msg.path
+				m.showAssets = false
+				m.assetCursor = 0
+			}
+
+			return m, nil
+		}
+
+		m.downloaded = msg.downloaded
+		m.downloadTotal = msg.total
+
+		return m, waitForDownload(m.downloadCh)
 
 	case spinner.TickMsg:
 		var cmd tea.Cmd

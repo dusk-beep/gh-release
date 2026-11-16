@@ -10,6 +10,9 @@ import (
 )
 
 func (m Model) View() tea.View {
+	if m.showAssets {
+		return m.assetView()
+	}
 	if m.showRelease {
 		return m.releaseView()
 	}

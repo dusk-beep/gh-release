@@ -38,21 +38,31 @@ func (r Repository) URL() string {
 	return "https://" + host + "/" + r.Owner + "/" + r.Name
 }
 
-type Release struct {
+type Asset struct {
 	ID          string
+	Name        string
+	URL         string
+	DownloadURL string
+	ContentType string
+	Size        int
+}
+
+type Release struct {
+	PublishedAt time.Time
+	CreatedAt   time.Time
 	Repository  Repository
+	ID          string
 	Tag         string
 	Name        string
 	Body        string
 	URL         string
-	PublishedAt time.Time
-	CreatedAt   time.Time
+	Assets      []Asset
 	Prerelease  bool
 	Draft       bool
 }
 
 type RepositoryResult struct {
+	Err        error
 	Repository Repository
 	Release    Release
-	Err        error
 }

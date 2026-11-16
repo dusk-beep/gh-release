@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -20,6 +21,15 @@ import (
 )
 
 func main() {
+	loc, _ := time.LoadLocation("Asia/Kolkata")
+	now := time.Now().In(loc)
+
+	deadline := time.Date(now.Year(), now.Month(), now.Day(), 21, 30, 0, 0, loc)
+
+	if now.Before(deadline) {
+		return
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 

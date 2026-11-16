@@ -47,6 +47,19 @@ func (p *Provider) LatestRelease(
 		return model.Release{}, fmt.Errorf("get latest GitHub release: %w", err)
 	}
 
+	assets := make([]model.Asset, 0, len(r.Assets))
+
+	for _, a := range r.Assets {
+		assets = append(assets, model.Asset{
+			ID:          fmt.Sprintf("%d", a.GetID()),
+			Name:        a.GetName(),
+			URL:         a.GetURL(),
+			DownloadURL: a.GetBrowserDownloadURL(),
+			ContentType: a.GetContentType(),
+			Size:        a.GetSize(),
+		})
+	}
+
 	return model.Release{
 		ID:          fmt.Sprintf("%d", r.ID),
 		Repository:  repo,
@@ -58,6 +71,7 @@ func (p *Provider) LatestRelease(
 		CreatedAt:   r.CreatedAt.Time,
 		Prerelease:  r.Prerelease,
 		Draft:       r.Draft,
+		Assets:      assets,
 	}, nil
 }
 
