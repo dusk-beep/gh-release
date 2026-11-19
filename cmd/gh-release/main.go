@@ -21,15 +21,6 @@ import (
 )
 
 func main() {
-	loc, _ := time.LoadLocation("Asia/Kolkata")
-	now := time.Now().In(loc)
-
-	deadline := time.Date(now.Year(), now.Month(), now.Day(), 21, 30, 0, 0, loc)
-
-	if now.Before(deadline) {
-		return
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
@@ -49,6 +40,15 @@ func run(ctx context.Context, args []string) error {
 			printUsage()
 			return nil
 		}
+	}
+
+	loc, _ := time.LoadLocation("Asia/Kolkata")
+	now := time.Now().In(loc)
+
+	deadline := time.Date(now.Year(), now.Month(), now.Day(), 21, 30, 0, 0, loc)
+
+	if now.Before(deadline) {
+		return nil
 	}
 
 	flags := flag.NewFlagSet("gh-release", flag.ContinueOnError)
