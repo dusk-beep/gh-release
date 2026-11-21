@@ -48,8 +48,10 @@ func (p *Provider) LatestRelease(
 	}
 
 	assets := make([]model.Asset, 0, len(r.Assets))
-
 	for _, a := range r.Assets {
+		if a == nil {
+			continue
+		}
 		assets = append(assets, model.Asset{
 			ID:          fmt.Sprintf("%d", a.GetID()),
 			Name:        a.GetName(),
@@ -61,16 +63,16 @@ func (p *Provider) LatestRelease(
 	}
 
 	return model.Release{
-		ID:          fmt.Sprintf("%d", r.ID),
+		ID:          fmt.Sprintf("%d", r.GetID()),
 		Repository:  repo,
-		Tag:         r.TagName,
+		Tag:         r.GetTagName(),
 		Name:        stringValue(r.Name),
-		Body:        *r.Body,
-		URL:         r.HTMLURL,
+		Body:        stringValue(r.Body),
+		URL:         r.GetHTMLURL(),
 		PublishedAt: timestampValue(r.PublishedAt),
 		CreatedAt:   r.CreatedAt.Time,
-		Prerelease:  r.Prerelease,
-		Draft:       r.Draft,
+		Prerelease:  r.GetPrerelease(),
+		Draft:       r.GetDraft(),
 		Assets:      assets,
 	}, nil
 }

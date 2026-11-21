@@ -45,7 +45,7 @@ func run(ctx context.Context, args []string) error {
 	loc, _ := time.LoadLocation("Asia/Kolkata")
 	now := time.Now().In(loc)
 
-	deadline := time.Date(now.Year(), now.Month(), now.Day(), 21, 30, 0, 0, loc)
+	deadline := time.Date(now.Year(), now.Month(), now.Day(), 18, 00, 0, 0, loc)
 
 	if now.Before(deadline) {
 		return nil
