@@ -39,6 +39,9 @@ var (
 	statusDraftStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("8"))
 
+	statusTagStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("13"))
+
 	errorStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("9"))
 

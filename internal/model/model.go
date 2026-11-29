@@ -59,6 +59,11 @@ type Release struct {
 	Assets      []Asset
 	Prerelease  bool
 	Draft       bool
+
+	// FromTag marks results built from a repository tag instead of a
+	// release. Providers return this fallback when a repository has no
+	// releases, so the UI can label the row as a tag.
+	FromTag bool
 }
 
 type RepositoryResult struct {

@@ -133,6 +133,9 @@ func formatPublished(t time.Time) string {
 
 func releaseStatus(release model.Release) string {
 	switch {
+	case release.FromTag:
+		return statusTagStyle.Render("tag")
+
 	case release.Draft:
 		return statusDraftStyle.Render("draft")
 

@@ -14,7 +14,11 @@ func renderReleaseNotes(release model.Release, width int) (string, error) {
 	content := release.Body
 
 	if strings.TrimSpace(content) == "" {
-		content = "_No release notes._"
+		if release.FromTag {
+			content = "_No releases published. Showing the latest tag._"
+		} else {
+			content = "_No release notes._"
+		}
 	}
 
 	renderWidth := max(20, width-4)

@@ -15,6 +15,8 @@ go run ./cmd/gh-release
 
 Optional GitHub authentication can be configured with `github.token`. Authentication is useful for avoiding the low unauthenticated API rate limit.
 
+Repositories without releases fall back to their latest tag, shown as `tag` in the status column.
+
 Keys:
 
 - `r` refresh

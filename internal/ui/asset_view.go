@@ -99,10 +99,7 @@ func (m Model) assetView() tea.View {
 
 		line := prefix + style.Render(name)
 
-		padding := innerWidth - lipgloss.Width(line) - lipgloss.Width(size)
-		if padding < 1 {
-			padding = 1
-		}
+		padding := max(innerWidth-lipgloss.Width(line)-lipgloss.Width(size), 1)
 
 		line += strings.Repeat(" ", padding)
 		line += assetMutedStyle.Render(size)

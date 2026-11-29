@@ -17,9 +17,14 @@ type Model struct {
 	fetchCancel  context.CancelFunc
 	fetchResults <-chan service.Result
 
+	downloader *downloader.Downloader
+	downloadCh chan downloadEvent
+
 	releaseMarkdown string
 	releaseTitle    string
-	repos           []model.Repository
+	status          string
+
+	repos []model.Repository
 
 	results []model.RepositoryResult
 
@@ -34,18 +39,16 @@ type Model struct {
 
 	releaseScroll int
 
-	loading    bool
-	downloader *downloader.Downloader
-	status     string
-
-	showAssets    bool
 	assetCursor   int
 	selectedIndex int
 
 	downloaded    int
 	downloadTotal int
-	downloading   bool
-	downloadCh    chan downloadEvent
+
+	loading bool
+
+	showAssets  bool
+	downloading bool
 
 	showRelease bool
 }
