@@ -1,12 +1,16 @@
 package ui
 
 import (
+	"os"
 	"os/exec"
+	"runtime"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"charm.land/bubbles/v2/spinner"
 
+	"gh-release/internal/cache"
 	"gh-release/internal/model"
 )
 
@@ -45,12 +49,14 @@ func (m Model) openSelectedReleaseCmd() tea.Cmd {
 		rendered, err := renderReleaseNotes(
 			release,
 			m.innerWidth(),
+			result.Stale,
 		)
 
 		return releaseNotesMsg{
 			release: release,
 			body:    rendered,
 			err:     err,
+			stale:   result.Stale,
 		}
 	}
 }
@@ -78,8 +84,14 @@ func (m Model) openSelectedRepositoryCmd() tea.Cmd {
 }
 
 func openBrowser(url string) tea.Cmd {
+	// Termux has no xdg-open; use its own URL opener when available.
+	command := "xdg-open"
+	if runtime.GOOS == "android" || os.Getenv("TERMUX_VERSION") != "" {
+		command = "termux-open-url"
+	}
+
 	return tea.ExecProcess(
-		exec.Command("xdg-open", url),
+		exec.Command(command, url),
 		func(err error) tea.Msg {
 			return nil
 		},
@@ -154,18 +166,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rebuildTable()
 
 	case repositoryResultMsg:
+		if msg.gen != m.fetchGen {
+			// A result from a cancelled/older fetch run — drop it.
+			return m, nil
+		}
+
 		if msg.index >= 0 && msg.index < len(m.results) {
-			m.results[msg.index] = msg.result
-			m.rebuildTable()
+			m.applyFetchResult(msg.index, msg.result)
 		}
 
 		if m.fetchResults == nil {
 			return m, nil
 		}
 
-		return m, waitForResult(m.fetchResults)
+		return m, waitForResult(m.fetchResults, msg.gen)
 
 	case fetchCompleteMsg:
+		if msg.gen != m.fetchGen {
+			return m, nil
+		}
+
 		m.loading = false
 
 		if m.fetchCancel != nil {
@@ -187,6 +207,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		m.showRelease = true
 		m.currentRelease = msg.release
+		m.currentStale = msg.stale
 		m.releaseMarkdown = msg.body
 		m.releaseScroll = 0
 
@@ -222,6 +243,52 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds = append(cmds, tableCmd)
 
 	return m, tea.Batch(cmds...)
+}
+
+// applyFetchResult merges a freshly fetched result into the model and the
+// cache. Fetch failures never hide failures: without cached data the row
+// becomes an error, with cached data the row keeps the old release and is
+// flagged stale.
+func (m *Model) applyFetchResult(index int, result model.RepositoryResult) {
+	key := result.Repository.Key()
+
+	previous, hadPrevious := m.cache.Get(key)
+
+	if result.Err != nil {
+		if hadPrevious && previous.Release.Tag != "" {
+			// Keep the last known release visible, flagged as stale.
+			result.Release = previous.Release
+			result.Cached = true
+			result.Stale = true
+			result.Fresh = false
+			result.FetchErr = result.Err
+
+			m.cache.Set(key, cache.Entry{
+				Release:   previous.Release,
+				FetchedAt: previous.FetchedAt,
+				Err:       result.Err.Error(),
+			})
+		} else {
+			m.cache.Set(key, cache.Entry{
+				FetchedAt: time.Now(),
+				Err:       result.Err.Error(),
+			})
+		}
+	} else {
+		result.Fresh = hadPrevious &&
+			!previous.Release.PublishedAt.IsZero() &&
+			previous.Release.PublishedAt.Before(result.Release.PublishedAt)
+		result.Cached = false
+		result.Stale = false
+
+		m.cache.Set(key, cache.Entry{
+			Release:   result.Release,
+			FetchedAt: time.Now(),
+		})
+	}
+
+	m.results[index] = result
+	m.rebuildTable()
 }
 
 func (m Model) updateAssets(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -299,7 +366,11 @@ func (m *Model) refreshReleaseRender() {
 		return
 	}
 
-	rendered, err := renderReleaseNotes(m.currentRelease, m.innerWidth())
+	rendered, err := renderReleaseNotes(
+		m.currentRelease,
+		m.innerWidth(),
+		m.currentStale,
+	)
 	if err != nil {
 		return
 	}
@@ -307,22 +378,18 @@ func (m *Model) refreshReleaseRender() {
 	m.releaseMarkdown = rendered
 }
 
+// refreshCmd starts a new fetch without blanking the table: rows keep
+// showing their previous (cached or live) data until fresh results arrive.
 func (m Model) refreshCmd() tea.Cmd {
 	if m.fetchCancel != nil {
 		m.fetchCancel()
 		m.fetchCancel = nil
 	}
 
-	for i := range m.results {
-		m.results[i] = model.RepositoryResult{Repository: m.repos[i]}
-	}
-
 	m.status = ""
 	m.showAssets = false
 	m.showRelease = false
 	m.loading = true
-
-	m.rebuildTable()
 
 	return m.startFetch()
 }

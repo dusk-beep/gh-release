@@ -49,7 +49,16 @@ func (m Model) headerLeft() string {
 }
 
 func (m Model) headerRight() string {
-	if m.loading || m.lastRefresh.IsZero() {
+	if m.loading {
+		// While fetching, show how old the displayed (cached) data is.
+		if !m.cacheTime.IsZero() {
+			return metaStyle.Render("cached " + formatRelative(m.cacheTime))
+		}
+
+		return ""
+	}
+
+	if m.lastRefresh.IsZero() {
 		return ""
 	}
 
@@ -89,10 +98,13 @@ func (m Model) statusLine() string {
 }
 
 func (m Model) resultSummary() string {
-	releases, tags, errors := 0, 0, 0
+	releases, tags, errors, stale := 0, 0, 0, 0
 
 	for _, result := range m.results {
 		switch {
+		case result.Stale:
+			stale++
+
 		case result.Err != nil:
 			errors++
 
@@ -105,23 +117,36 @@ func (m Model) resultSummary() string {
 	}
 
 	parts := []string{
-		fmt.Sprintf("%d release%s", releases, plural(releases)),
-		fmt.Sprintf("%d tag%s", tags, plural(tags)),
+		metaStyle.Render(fmt.Sprintf("%d release%s", releases, plural(releases))),
+		metaStyle.Render(fmt.Sprintf("%d tag%s", tags, plural(tags))),
+	}
+
+	if stale > 0 {
+		parts = append(
+			parts,
+			statusStaleStyle.Render(fmt.Sprintf("%d stale (cached)", stale)),
+		)
 	}
 
 	if errors > 0 {
-		parts = append(parts, fmt.Sprintf("%d error%s", errors, plural(errors)))
+		parts = append(
+			parts,
+			errorStyle.Render(fmt.Sprintf("%d error%s", errors, plural(errors))),
+		)
 	}
 
-	joined := strings.Join(parts, separatorStyle.Render(" • "))
-
-	return metaStyle.Render(joined)
+	return strings.Join(parts, separatorStyle.Render(" • "))
 }
 
 func (m Model) fetchProgress() (done, total int) {
 	total = len(m.results)
 
 	for _, result := range m.results {
+		// Cached rows still need a fresh result from the current fetch.
+		if result.Cached {
+			continue
+		}
+
 		if result.Err != nil || result.Release.Tag != "" || result.Release.FromTag {
 			done++
 		}

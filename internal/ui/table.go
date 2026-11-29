@@ -111,9 +111,9 @@ func resultRow(result model.RepositoryResult) table.Row {
 
 	return table.Row{
 		formatRepository(release.Repository),
-		releaseName(release),
+		releaseName(release, result.Fresh),
 		formatPublished(release.PublishedAt),
-		releaseStatus(release),
+		releaseRowStatus(result),
 	}
 }
 
@@ -123,8 +123,32 @@ func formatRepository(repo model.Repository) string {
 		repositoryNameStyle.Render(repo.Name)
 }
 
-func releaseName(release model.Release) string {
+func releaseName(release model.Release, fresh bool) string {
+	if fresh {
+		return freshStyle.Render(release.Tag)
+	}
+
 	return releaseStyle.Render(release.Tag)
+}
+
+// releaseRowStatus renders the status column, including the cache state
+// of the row (cached, stale) next to the release kind.
+func releaseRowStatus(result model.RepositoryResult) string {
+	kind := releaseStatus(result.Release)
+
+	switch {
+	case result.Stale:
+		return kind + " " + statusStaleStyle.Render("stale")
+
+	case result.Cached:
+		return kind + " " + statusCachedStyle.Render("cached")
+
+	case result.Fresh:
+		return kind + " " + freshStyle.Render("new")
+
+	default:
+		return kind
+	}
 }
 
 func formatPublished(t time.Time) string {

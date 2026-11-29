@@ -14,28 +14,31 @@ func (m *Model) startFetch() tea.Cmd {
 		m.fetchCancel()
 	}
 
-	m.fetchCtx, m.fetchCancel = context.WithCancel(context.Background())
+	m.fetchGen++
 	m.lastRefresh = time.Now()
+
+	m.fetchCtx, m.fetchCancel = context.WithCancel(context.Background())
 
 	m.fetchResults = m.service.Fetch(
 		m.fetchCtx,
 		m.repos,
 	)
 
-	return waitForResult(m.fetchResults)
+	return waitForResult(m.fetchResults, m.fetchGen)
 }
 
-func waitForResult(ch <-chan service.Result) tea.Cmd {
+func waitForResult(ch <-chan service.Result, gen int) tea.Cmd {
 	return func() tea.Msg {
 		result, ok := <-ch
 
 		if !ok {
-			return fetchCompleteMsg{}
+			return fetchCompleteMsg{gen: gen}
 		}
 
 		return repositoryResultMsg{
 			index:  result.Index,
 			result: result.Result,
+			gen:    gen,
 		}
 	}
 }

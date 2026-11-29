@@ -13,7 +13,7 @@ import (
 // inner frame width. The rendered output is cleaned up and hard-clipped
 // line by line, so it can never overflow the box no matter what the
 // markdown contains (long URLs, wide code blocks, …).
-func renderReleaseNotes(release model.Release, innerWidth int) (string, error) {
+func renderReleaseNotes(release model.Release, innerWidth int, stale bool) (string, error) {
 	body := release.Body
 
 	if strings.TrimSpace(body) == "" {
@@ -63,13 +63,20 @@ func renderReleaseNotes(release model.Release, innerWidth int) (string, error) {
 		lines = []string{""}
 	}
 
-	return releaseMetaLine(release) + "\n\n" + strings.Join(lines, "\n"), nil
+	return releaseMetaLine(release, stale) + "\n\n" + strings.Join(lines, "\n"), nil
 }
 
-func releaseMetaLine(release model.Release) string {
+func releaseMetaLine(release model.Release, stale bool) string {
 	parts := []string{
 		metaStyle.Render(release.Repository.FullName()),
 		releaseStatus(release),
+	}
+
+	if stale {
+		parts = append(
+			parts,
+			statusStaleStyle.Render("fetch failed — cached data"),
+		)
 	}
 
 	if !release.PublishedAt.IsZero() {
@@ -101,14 +108,24 @@ func (m Model) releaseNotesFrame(width, height int) string {
 		title += " — " + name
 	}
 
-	scrollInfo := ""
+	titleRight := ""
+	if m.currentStale {
+		titleRight = statusStaleStyle.Render("stale")
+	}
+
+	scrollInfo := titleRight
 	if len(lines) > contentHeight {
 		percent := min(
 			100,
 			(scroll+contentHeight)*100/max(1, len(lines)),
 		)
 
-		scrollInfo = descStyle.Render(fmt.Sprintf("↓ %d%%", percent))
+		info := descStyle.Render(fmt.Sprintf("↓ %d%%", percent))
+		if titleRight != "" {
+			info = titleRight + " " + info
+		}
+
+		scrollInfo = info
 	}
 
 	f.title(titleStyle.Render(truncate(title, width/2)), scrollInfo)

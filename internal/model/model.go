@@ -70,4 +70,18 @@ type RepositoryResult struct {
 	Err        error
 	Repository Repository
 	Release    Release
+
+	// Cache state, filled by the UI layer:
+	//
+	//   - Cached: the row is currently showing data loaded from the cache
+	//     (fresh fetch still pending).
+	//   - Stale: the last fetch failed and the row shows the previously
+	//     cached release, so the user knows the data is not current.
+	//     FetchErr holds the error that caused the staleness.
+	//   - Fresh: the fetched release is newer than the cached one — used
+	//     to highlight rows with new releases.
+	Cached   bool
+	Stale    bool
+	Fresh    bool
+	FetchErr error
 }

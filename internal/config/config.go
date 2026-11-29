@@ -16,6 +16,9 @@ type Config struct {
 	Forgejo      ProviderConfig     `toml:"forgejo"`
 	Repositories []RepositoryConfig `toml:"repositories"`
 	Concurrency  int                `toml:"concurrency"`
+	// DownloadDir is where release assets are saved. Empty means
+	// ~/Downloads.
+	DownloadDir string `toml:"download_dir"`
 }
 
 type ProviderConfig struct {
@@ -49,7 +52,21 @@ func Load(path string) (Config, error) {
 		cfg.Concurrency = 4
 	}
 
+	if cfg.DownloadDir == "" {
+		cfg.DownloadDir = DefaultDownloadDir()
+	}
+
 	return cfg, nil
+}
+
+// DefaultDownloadDir returns ~/Downloads.
+func DefaultDownloadDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "."
+	}
+
+	return filepath.Join(home, "Downloads")
 }
 
 func Save(path string, cfg Config) error {

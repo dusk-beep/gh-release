@@ -10,11 +10,15 @@ type releaseNotesMsg struct {
 	err     error
 	release model.Release
 	body    string
+	stale   bool
 }
 
 type repositoryResultMsg struct {
 	result model.RepositoryResult
 	index  int
+	gen    int // fetch generation this result belongs to
 }
 
-type fetchCompleteMsg struct{}
+type fetchCompleteMsg struct {
+	gen int
+}

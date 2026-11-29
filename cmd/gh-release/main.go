@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"gh-release/internal/cache"
 	"gh-release/internal/config"
 	"gh-release/internal/provider"
 	forgejoprovider "gh-release/internal/provider/forgejo"
@@ -48,7 +49,7 @@ func run(ctx context.Context, args []string) error {
 	// deadline := time.Date(now.Year(), now.Month(), now.Day(), 21, 30, 0, 0, loc)
 	//
 	// if now.Before(deadline) {
-	// 	return nil
+	//      return nil
 	// }
 
 	flags := flag.NewFlagSet("gh-release", flag.ContinueOnError)
@@ -99,7 +100,11 @@ func run(ctx context.Context, args []string) error {
 
 	svc := service.New(registry, cfg.Concurrency)
 
-	m := ui.New(svc, cfg.Models())
+	// Load the cache before building the UI: it seeds the table so the
+	// app renders instantly and keeps showing data when fetches fail.
+	c := cache.Load(cache.DefaultPath())
+
+	m := ui.New(svc, cfg.Models(), c, cfg.DownloadDir)
 
 	if _, err := tea.NewProgram(m).Run(); err != nil {
 		return err

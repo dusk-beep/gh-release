@@ -48,6 +48,13 @@ var (
 	statusTagStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("13"))
 
+	statusCachedStyle = lipgloss.NewStyle().
+				Foreground(lipgloss.Color("241"))
+
+	statusStaleStyle = lipgloss.NewStyle().
+				Bold(true).
+				Foreground(lipgloss.Color("214"))
+
 	errorStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("9"))
 
