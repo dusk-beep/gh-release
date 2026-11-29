@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -14,6 +15,7 @@ func (m *Model) startFetch() tea.Cmd {
 	}
 
 	m.fetchCtx, m.fetchCancel = context.WithCancel(context.Background())
+	m.lastRefresh = time.Now()
 
 	m.fetchResults = m.service.Fetch(
 		m.fetchCtx,

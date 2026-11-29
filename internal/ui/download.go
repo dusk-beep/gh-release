@@ -7,10 +7,10 @@ import (
 )
 
 type downloadEvent struct {
-	err        error
-	path       string
 	downloaded int
 	total      int
+	path       string
+	err        error
 	done       bool
 }
 

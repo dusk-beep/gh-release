@@ -7,9 +7,9 @@ type fetchDoneMsg struct {
 }
 
 type releaseNotesMsg struct {
-	err   error
-	title string
-	body  string
+	err     error
+	release model.Release
+	body    string
 }
 
 type repositoryResultMsg struct {

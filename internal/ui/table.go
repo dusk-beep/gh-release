@@ -40,12 +40,15 @@ func newTable() table.Model {
 	styles := table.DefaultStyles()
 
 	styles.Header = styles.Header.
-		Bold(true)
+		Bold(true).
+		Foreground(lipgloss.Color("252")).
+		BorderBottom(true).
+		BorderForeground(lipgloss.Color("240"))
 
 	styles.Selected = lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("15")).
-		Background(lipgloss.Color("237"))
+		Background(lipgloss.Color("236"))
 
 	t.SetStyles(styles)
 
@@ -88,7 +91,7 @@ func (m *Model) rebuildTable() {
 func resultRow(result model.RepositoryResult) table.Row {
 	if result.Err != nil {
 		return table.Row{
-			result.Repository.FullName(),
+			formatRepository(result.Repository),
 			"",
 			"",
 			errorStyle.Render(shortError(result.Err)),
@@ -96,6 +99,15 @@ func resultRow(result model.RepositoryResult) table.Row {
 	}
 
 	release := result.Release
+
+	if release.Tag == "" {
+		return table.Row{
+			formatRepository(result.Repository),
+			pendingStyle.Render("fetching…"),
+			"",
+			"",
+		}
+	}
 
 	return table.Row{
 		formatRepository(release.Repository),
@@ -117,10 +129,14 @@ func releaseName(release model.Release) string {
 
 func formatPublished(t time.Time) string {
 	if t.IsZero() {
-		return "-"
+		return descStyle.Render("-")
 	}
 
 	age := time.Since(t)
+
+	if age >= 30*24*time.Hour {
+		return oldStyle.Render(t.Format("2006-01-02"))
+	}
 
 	text := formatRelative(t)
 
@@ -159,13 +175,20 @@ func shortError(err error) string {
 	return s[:maxLength-3] + "..."
 }
 
+// resizeTable recomputes column widths. Bubbles renders every cell with
+// (0, 1) padding, so each column costs width + 2 — the widths below are
+// distributed over the space that is left after that padding, which keeps
+// the total row width inside the frame and stops the last column from
+// being cut off.
 func (m *Model) resizeTable() {
-	width := max(60, m.width-6)
+	inner := m.innerWidth()
 
-	repositoryWidth := width * 40 / 100
-	releaseWidth := width * 30 / 100
-	publishedWidth := width * 18 / 100
-	statusWidth := width - repositoryWidth - releaseWidth - publishedWidth
+	usable := max(8, inner-8)
+
+	repositoryWidth := max(12, usable*36/100)
+	releaseWidth := max(10, usable*32/100)
+	publishedWidth := max(10, usable*16/100)
+	statusWidth := usable - repositoryWidth - releaseWidth - publishedWidth
 
 	m.table.SetColumns([]table.Column{
 		{
@@ -185,4 +208,6 @@ func (m *Model) resizeTable() {
 			Width: statusWidth,
 		},
 	})
+
+	m.table.SetWidth(inner)
 }

@@ -3,8 +3,11 @@ package ui
 import (
 	"os/exec"
 
-	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
+
+	"charm.land/bubbles/v2/spinner"
+
+	"gh-release/internal/model"
 )
 
 type startFetchMsg struct{}
@@ -41,13 +44,13 @@ func (m Model) openSelectedReleaseCmd() tea.Cmd {
 	return func() tea.Msg {
 		rendered, err := renderReleaseNotes(
 			release,
-			max(20, m.width-4),
+			m.innerWidth(),
 		)
 
 		return releaseNotesMsg{
-			title: release.Tag,
-			body:  rendered,
-			err:   err,
+			release: release,
+			body:    rendered,
+			err:     err,
 		}
 	}
 }
@@ -90,58 +93,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.resize(msg.Width, msg.Height)
 		m.resizeTable()
+		m.refreshReleaseRender()
 
 	case tea.KeyPressMsg:
 		if m.showAssets {
-			switch msg.String() {
-			case "sc", "q":
-				m.showAssets = false
-				m.assetCursor = 0
-
-			case "up", "k":
-				m.assetCursor = max(0, m.assetCursor-1)
-
-			case "down", "j":
-				if release, ok := m.selectedRelease(); ok {
-					m.assetCursor = min(
-						len(release.Assets)-1,
-						m.assetCursor+1,
-					)
-				}
-
-			case "enter":
-				return m, m.downloadSelectedAssetCmd()
-			}
-
-			return m, nil
+			return m.updateAssets(msg)
 		}
+
 		if m.showRelease {
-			switch msg.String() {
-			case "esc", "q":
-				m.showRelease = false
-				m.releaseScroll = 0
-
-			case "up", "k":
-				m.releaseScroll = max(0, m.releaseScroll-1)
-
-			case "down", "j":
-				m.releaseScroll++
-
-			case "pgup":
-				m.releaseScroll = max(0, m.releaseScroll-(m.height/2))
-
-			case "pgdown", "space":
-				m.releaseScroll += m.height / 2
-
-			case "home", "g":
-				m.releaseScroll = 0
-
-			case "end", "G":
-				m.releaseScroll = max(0, m.releaseScroll+100000)
-
-			}
-
-			return m, nil
+			return m.updateRelease(msg)
 		}
 
 		switch msg.String() {
@@ -157,6 +117,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "o":
 			return m, m.openSelectedRepositoryCmd()
+
+		case "r":
+			return m, m.refreshCmd()
 
 		case "d":
 			row := m.table.Cursor()
@@ -174,6 +137,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 			m.selectedIndex = index
 			m.assetCursor = 0
+			m.assetScroll = 0
 			m.showAssets = true
 
 			return m, nil
@@ -222,7 +186,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		m.showRelease = true
-		m.releaseTitle = msg.title
+		m.currentRelease = msg.release
 		m.releaseMarkdown = msg.body
 		m.releaseScroll = 0
 
@@ -260,10 +224,113 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
+func (m Model) updateAssets(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc", "q":
+		m.showAssets = false
+		m.assetCursor = 0
+		m.assetScroll = 0
+
+	case "up", "k":
+		m.assetCursor = max(0, m.assetCursor-1)
+		m.clampAssetScroll()
+
+	case "down", "j":
+		if release, ok := m.selectedRelease(); ok {
+			m.assetCursor = min(
+				len(release.Assets)-1,
+				m.assetCursor+1,
+			)
+			m.clampAssetScroll()
+		}
+
+	case "enter":
+		return m, m.downloadSelectedAssetCmd()
+	}
+
+	return m, nil
+}
+
+func (m Model) updateRelease(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc", "q":
+		m.showRelease = false
+		m.releaseScroll = 0
+
+	case "up", "k":
+		m.releaseScroll = max(0, m.releaseScroll-1)
+
+	case "down", "j":
+		m.releaseScroll++
+
+	case "pgup":
+		m.releaseScroll = max(0, m.releaseScroll-(m.height/2))
+
+	case "pgdown", "space":
+		m.releaseScroll += m.height / 2
+
+	case "home", "g":
+		m.releaseScroll = 0
+
+	case "end", "G":
+		m.releaseScroll = max(0, m.releaseScroll+100000)
+
+	}
+
+	return m, nil
+}
+
+// clampAssetScroll keeps the asset list window on the cursor.
+func (m *Model) clampAssetScroll() {
+	list := max(1, m.assetListHeight)
+	m.assetScroll = clampInt(
+		m.assetScroll,
+		max(0, m.assetCursor-list+1),
+		m.assetCursor,
+	)
+}
+
+// refreshReleaseRender re-renders the open release notes when the terminal
+// is resized, so the text reflows to the new width.
+func (m *Model) refreshReleaseRender() {
+	m.assetListHeight = max(1, m.height-7)
+
+	if !m.showRelease {
+		return
+	}
+
+	rendered, err := renderReleaseNotes(m.currentRelease, m.innerWidth())
+	if err != nil {
+		return
+	}
+
+	m.releaseMarkdown = rendered
+}
+
+func (m Model) refreshCmd() tea.Cmd {
+	if m.fetchCancel != nil {
+		m.fetchCancel()
+		m.fetchCancel = nil
+	}
+
+	for i := range m.results {
+		m.results[i] = model.RepositoryResult{Repository: m.repos[i]}
+	}
+
+	m.status = ""
+	m.showAssets = false
+	m.showRelease = false
+	m.loading = true
+
+	m.rebuildTable()
+
+	return m.startFetch()
+}
+
 func (m *Model) resize(width, height int) {
 	m.width = width
 	m.height = height
 
-	m.table.SetWidth(max(20, width-4))
-	m.table.SetHeight(max(5, height-8))
+	m.table.SetHeight(max(5, height-6))
+	m.assetListHeight = max(1, height-7)
 }

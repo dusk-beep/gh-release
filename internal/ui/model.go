@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"time"
 
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/table"
@@ -17,18 +18,15 @@ type Model struct {
 	fetchCancel  context.CancelFunc
 	fetchResults <-chan service.Result
 
-	downloader *downloader.Downloader
-	downloadCh chan downloadEvent
-
+	currentRelease  model.Release
 	releaseMarkdown string
-	releaseTitle    string
-	status          string
-
-	repos []model.Repository
+	repos           []model.Repository
 
 	results []model.RepositoryResult
 
 	displayOrder []int
+
+	lastRefresh time.Time
 
 	spinner spinner.Model
 
@@ -39,16 +37,20 @@ type Model struct {
 
 	releaseScroll int
 
-	assetCursor   int
-	selectedIndex int
+	loading    bool
+	downloader *downloader.Downloader
+	status     string
+
+	showAssets      bool
+	assetCursor     int
+	assetScroll     int
+	assetListHeight int
+	selectedIndex   int
 
 	downloaded    int
 	downloadTotal int
-
-	loading bool
-
-	showAssets  bool
-	downloading bool
+	downloading   bool
+	downloadCh    chan downloadEvent
 
 	showRelease bool
 }
@@ -63,12 +65,21 @@ func New(svc *service.Service, repos []model.Repository) Model {
 	}
 
 	return Model{
-		service:    svc,
-		repos:      repos,
-		results:    results,
-		table:      newTable(),
-		spinner:    spinner.New(),
-		downloader: downloader.New("/data/data/com.termux/files/home/ketal/"),
-		loading:    true,
+		service:         svc,
+		repos:           repos,
+		results:         results,
+		table:           newTable(),
+		spinner:         spinner.New(),
+		downloader:      downloader.New("/data/data/com.termux/files/home/ketal/"),
+		loading:         true,
+		assetListHeight: 10,
 	}
+}
+
+func (m Model) frameWidth() int {
+	return max(60, m.width)
+}
+
+func (m Model) innerWidth() int {
+	return m.frameWidth() - 4
 }

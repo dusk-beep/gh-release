@@ -10,6 +10,9 @@ var (
 	metaStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("8"))
 
+	boxBorderStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("238"))
+
 	repositoryOwnerStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("7"))
 
@@ -29,6 +32,9 @@ var (
 
 	oldStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("214"))
+
+	pendingStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("241"))
 
 	statusReleaseStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("14"))
@@ -54,4 +60,21 @@ var (
 	fetchingStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("11"))
+
+	keyStyle = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color("14"))
+
+	descStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("241"))
+
+	barFillStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("10"))
+
+	barTrackStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("238"))
+
+	selectedItemStyle = lipgloss.NewStyle().
+				Bold(true).
+				Background(lipgloss.Color("236"))
 )

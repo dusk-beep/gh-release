@@ -13,122 +13,174 @@ func (m Model) View() tea.View {
 	if m.showAssets {
 		return m.assetView()
 	}
+
 	if m.showRelease {
 		return m.releaseView()
 	}
 
-	var b strings.Builder
+	width := m.frameWidth()
+	height := max(12, m.height)
+	tableHeight := max(5, height-6)
 
-	width := max(60, m.width)
+	m.table.SetWidth(m.innerWidth())
+	m.table.SetHeight(tableHeight)
 
-	// Top border.
-	b.WriteString("╭")
-	b.WriteString(strings.Repeat("─", width-2))
-	b.WriteString("╮")
-	b.WriteString("\n")
-
-	// Header.
-	b.WriteString("│ ")
-	m.renderHeader(&b)
-	b.WriteString(strings.Repeat(" ", max(0, width-3-lipgloss.Width(b.String()))))
-	b.WriteString("│")
-	b.WriteString("\n")
-
-	// Separator.
-	b.WriteString("│ ")
-	b.WriteString(strings.Repeat("─", width-4))
-	b.WriteString(" │")
-	b.WriteString("\n")
-
-	// Table.
-	tableWidth := max(20, width-4)
-	m.table.SetWidth(tableWidth)
+	f := newFrame(width)
+	f.title(m.headerLeft(), m.headerRight())
+	f.separator()
 
 	tableView := m.table.View()
+	f.block(tableView)
+	f.blank(max(0, tableHeight-lipgloss.Height(tableView)))
 
-	for line := range strings.SplitSeq(tableView, "\n") {
-		b.WriteString("│ ")
-		b.WriteString(line)
-		padding := tableWidth - lipgloss.Width(line)
-		if padding > 0 {
-			b.WriteString(strings.Repeat(" ", padding))
-		}
-		b.WriteString(" │\n")
-	}
+	f.line(m.statusLine())
+	f.footer(m.footerLeft(), "")
 
-	// Footer.
-	b.WriteString("│ ")
-	m.renderFooter(&b)
-	b.WriteString(" │\n")
+	v := tea.NewView(f.String())
+	v.AltScreen = true
 
-	// Bottom border.
-	b.WriteString("╰")
-	b.WriteString(strings.Repeat("─", width-2))
-	b.WriteString("╯")
-
-	view := tea.NewView(b.String())
-	view.AltScreen = true
-
-	return view
+	return v
 }
 
-func (m Model) renderHeader(b *strings.Builder) {
-	header := titleStyle.Render("gh-release") +
+func (m Model) headerLeft() string {
+	return titleStyle.Render("gh-release") +
 		"  " +
-		metaStyle.Render(fmt.Sprintf("%d repositories", len(m.repos)))
-
-	if m.loading {
-		header += "  " +
-			m.spinner.View() +
-			" " +
-			metaStyle.Render("fetching")
-	}
-
-	b.WriteString(header)
-
-	padding := max(0, m.width-4-lipgloss.Width(header))
-	b.WriteString(strings.Repeat(" ", padding))
+		metaStyle.Render(repositoriesLabel(len(m.repos)))
 }
 
-func (m Model) renderFooter(b *strings.Builder) {
-	footer := footerStyle.Render("r refresh  •  q quit")
+func (m Model) headerRight() string {
+	if m.loading || m.lastRefresh.IsZero() {
+		return ""
+	}
 
-	b.WriteString(footer)
+	return metaStyle.Render("updated " + formatRelative(m.lastRefresh))
+}
 
-	padding := max(0, m.width-4-lipgloss.Width(footer))
-	b.WriteString(strings.Repeat(" ", padding))
+func (m Model) footerLeft() string {
+	return helpLine(
+		keyHint{key: "↑↓ j/k", desc: "move"},
+		keyHint{key: "enter", desc: "notes"},
+		keyHint{key: "d", desc: "assets"},
+		keyHint{key: "o", desc: "open"},
+		keyHint{key: "r", desc: "refresh"},
+		keyHint{key: "q", desc: "quit"},
+	)
+}
+
+func (m Model) statusLine() string {
+	inner := m.innerWidth()
+
+	switch {
+	case m.loading:
+		done, total := m.fetchProgress()
+
+		return truncate(
+			m.spinner.View()+" "+
+				fetchingStyle.Render(fmt.Sprintf("fetching %d/%d", done, total)),
+			inner,
+		)
+
+	case m.status != "":
+		return truncate(statusStyle(m.status).Render(m.status), inner)
+
+	default:
+		return truncate(m.resultSummary(), inner)
+	}
+}
+
+func (m Model) resultSummary() string {
+	releases, tags, errors := 0, 0, 0
+
+	for _, result := range m.results {
+		switch {
+		case result.Err != nil:
+			errors++
+
+		case result.Release.FromTag:
+			tags++
+
+		case result.Release.Tag != "":
+			releases++
+		}
+	}
+
+	parts := []string{
+		fmt.Sprintf("%d release%s", releases, plural(releases)),
+		fmt.Sprintf("%d tag%s", tags, plural(tags)),
+	}
+
+	if errors > 0 {
+		parts = append(parts, fmt.Sprintf("%d error%s", errors, plural(errors)))
+	}
+
+	joined := strings.Join(parts, separatorStyle.Render(" • "))
+
+	return metaStyle.Render(joined)
+}
+
+func (m Model) fetchProgress() (done, total int) {
+	total = len(m.results)
+
+	for _, result := range m.results {
+		if result.Err != nil || result.Release.Tag != "" || result.Release.FromTag {
+			done++
+		}
+	}
+
+	return done, total
+}
+
+func statusStyle(s string) lipgloss.Style {
+	switch {
+	case strings.HasPrefix(s, "Download failed"):
+		return errorStyle
+
+	case strings.HasPrefix(s, "Downloaded"):
+		return freshStyle
+
+	default:
+		return descStyle
+	}
+}
+
+func repositoriesLabel(n int) string {
+	if n == 1 {
+		return "1 repository"
+	}
+
+	return fmt.Sprintf("%d repositories", n)
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+
+	return "s"
 }
 
 func formatRelative(t time.Time) string {
 	d := time.Since(t)
 
 	switch {
-	case d < time.Second:
-		return "just now"
 	case d < time.Minute:
-		return fmt.Sprintf("%ds ago", int(d.Seconds()))
+		return "just now"
 	case d < time.Hour:
 		return fmt.Sprintf("%dm ago", int(d.Minutes()))
 	case d < 24*time.Hour:
 		return fmt.Sprintf("%dh ago", int(d.Hours()))
-	default:
+	case d < 30*24*time.Hour:
 		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	default:
+		return t.Format("2006-01-02")
 	}
 }
 
 func (m Model) releaseView() tea.View {
-	width := max(60, m.width)
+	width := m.frameWidth()
 	height := max(10, m.height)
 
-	view := releaseNotesView(
-		m.releaseTitle,
-		m.releaseMarkdown,
-		width,
-		height,
-		m.releaseScroll,
-	)
-
-	v := tea.NewView(view)
+	v := tea.NewView(m.releaseNotesFrame(width, height))
 	v.AltScreen = true
 
 	return v
